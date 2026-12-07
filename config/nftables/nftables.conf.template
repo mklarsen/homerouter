@@ -103,6 +103,9 @@ ${VPN_CMT}        iifname $WG icmp type echo-request accept
 
         ct state vmap { established : accept, related : accept, invalid : drop }
 
+        # Spoofed private sources must not be forwarded from the WAN either.
+        iifname $WAN ip saddr @bogons4 counter drop comment "bogon source"
+
         # Clamp TCP MSS to the path MTU (PPPoE / tunnelled uplinks).
         tcp flags syn tcp option maxseg size set rt mtu
 
@@ -110,12 +113,11 @@ ${VPN_CMT}        iifname $WG icmp type echo-request accept
         iifname $LAN oifname $WAN accept comment "LAN -> WAN"
         iifname $LAN oifname $LAN accept comment "intra-LAN routing"
 
-        # Return traffic: WAN -> LAN. This handles SNAT return path where
-        # connection tracking may not capture the full flow before NAT rewrites occur.
-        # Only accept if it's a response (ACK/established) or ICMP.
-        iifname $WAN oifname $LAN ip protocol tcp tcp flags ack accept comment "WAN -> LAN (TCP ACK/established)"
-        iifname $WAN oifname $LAN ip protocol udp accept comment "WAN -> LAN (UDP)"
-        iifname $WAN oifname $LAN ip protocol icmp accept comment "WAN -> LAN (ICMP)"
+        # There is deliberately no stateless WAN -> LAN accept. Return traffic
+        # of NATed flows is covered by the `ct state` rule above (SNAT is part of
+        # the same conntrack entry). Anything else coming from the WAN towards the
+        # LAN is unsolicited and falls through to the drop policy, except flows
+        # that matched a DNAT rule (see `ct status dnat` below).
 
         # --- Server / DMZ segment ---
         # Outbound is allowed, LAN may reach it, but it may not open

@@ -12,6 +12,11 @@ as the release notes. Merges without a new version heading do not release.
 
 ## [Unreleased]
 
+### Security
+
+- Firewall: remove the stateless `WAN -> LAN` accept rules (any TCP ACK, all UDP, ICMP) from the `forward` chain. They let unsolicited packets reach the LAN from the WAN segment, with NAT as the only protection. Return traffic of NATed flows is still accepted through the `ct state` rule, and unsolicited WAN-to-LAN traffic now falls through to the drop policy (DNAT'd flows are unaffected).
+- Firewall: drop bogon source addresses arriving on the WAN in the `forward` chain too, not only in `input`.
+
 ## [0.5.0] - 2026-11-23
 
 ### Added
