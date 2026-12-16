@@ -12,6 +12,10 @@ as the release notes. Merges without a new version heading do not release.
 
 ## [Unreleased]
 
+### Added
+
+- Optional `WAN_IP4_EXTRA` (space-separated IPv4 addresses): further addresses of the ISP block, added to the WAN interface in netplan with `WAN_IP4_PREFIXLEN`. Entries are validated in `setup.sh` and checked by `scripts/verify.sh`. Empty by default, so existing setups render unchanged; no firewall or NAT rule uses these addresses.
+
 ### Security
 
 - Firewall: remove the stateless `WAN -> LAN` accept rules (any TCP ACK, all UDP, ICMP) from the `forward` chain. They let unsolicited packets reach the LAN from the WAN segment, with NAT as the only protection. Return traffic of NATed flows is still accepted through the `ct state` rule, and unsolicited WAN-to-LAN traffic now falls through to the drop policy (DNAT'd flows are unaffected).

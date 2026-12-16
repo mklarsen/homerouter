@@ -15,7 +15,7 @@ check "net.ipv4.ip_forward = 1"          test "$(sysctl -n net.ipv4.ip_forward)"
 check "net.ipv6.conf.all.forwarding = 1" test "$(sysctl -n net.ipv6.conf.all.forwarding)" = "1"
 
 log "Addressing"
-for addr in "$WAN_IP4_PRIMARY" "$WAN_IP4_SECONDARY" "$WAN_IP4_TERTIARY"; do
+for addr in "$WAN_IP4_PRIMARY" "$WAN_IP4_SECONDARY" "$WAN_IP4_TERTIARY" $WAN_IP4_EXTRA; do
     [[ -n $addr ]] || continue
     check "$WAN_IF has $addr" grep -q "$addr" <<<"$(ip -4 addr show "$WAN_IF" 2>/dev/null)"
 done

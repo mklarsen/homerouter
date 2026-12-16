@@ -22,6 +22,7 @@ network:
         - ${WAN_IP4_PRIMARY}/${WAN_IP4_PREFIXLEN}
         - ${WAN_IP4_SECONDARY}/${WAN_IP4_PREFIXLEN}
         - ${WAN_IP4_TERTIARY}/${WAN_IP4_PREFIXLEN}
+#__WAN_IP4_EXTRA__
         - "${WAN_IP6}/${WAN_IP6_PREFIXLEN}"
       routes:
         - to: default
