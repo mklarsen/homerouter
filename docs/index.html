@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>homerouter</title>
+  <meta name="description" content="Turn a small x86 box with multiple NICs into an Ubuntu 24.04 LTS router, installed by one idempotent Bash script.">
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; }
+    main { max-width: 46rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+    h1 { font-size: 2.25rem; margin: 0 0 .25rem; }
+    h2 { font-size: 1.2rem; margin-top: 2.25rem; }
+    p.lead { font-size: 1.15rem; margin-top: 0; }
+    pre { overflow-x: auto; padding: .9rem 1rem; border-radius: .4rem; background: rgba(127, 127, 127, .15); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+    a { color: #0b69d4; }
+    @media (prefers-color-scheme: dark) { a { color: #6cb2ff; } }
+    footer { margin-top: 3rem; font-size: .9rem; opacity: .75; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>homerouter</h1>
+  <p class="lead">Turn a small x86 box with multiple NICs into an Ubuntu 24.04 LTS router: static IPv4/IPv6 WAN, a bridged Wi-Fi access point, DHCP and SLAAC for LAN clients, and a stateful nftables firewall. Installed by one idempotent Bash script.</p>
+
+  <h2>Install</h2>
+  <pre><code>curl -fsSL https://raw.githubusercontent.com/mklarsen/homerouter/main/install.sh | sudo bash</code></pre>
+  <p>The script fetches the latest release. All site-specific values (addresses, prefixes, interfaces, Wi-Fi credentials) live in a git-ignored <code>.env</code>; the repository only ships templates.</p>
+
+  <h2>What it sets up</h2>
+  <ul>
+    <li>Netplan/systemd-networkd WAN with up to three static IPv4 addresses plus static IPv6</li>
+    <li>A LAN bridge combining a cable NIC and the Wi-Fi access point, with an optional isolated segment for self-hosted services</li>
+    <li>hostapd with WPA2/WPA3 mixed mode (or WPA3 only)</li>
+    <li>dnsmasq for DNS caching, DHCPv4 and IPv6 Router Advertisements</li>
+    <li>nftables with default-drop <code>input</code> and <code>forward</code>, IPv4 NAT and commented port-forward examples</li>
+    <li><code>setup.sh --dry-run</code>, backups of every replaced file, and a health check</li>
+  </ul>
+
+  <h2>Source and documentation</h2>
+  <p><a href="https://github.com/mklarsen/homerouter">github.com/mklarsen/homerouter</a> &middot; <a href="https://github.com/mklarsen/homerouter/releases">Releases</a> &middot; <a href="https://github.com/mklarsen/homerouter/blob/main/CHANGELOG.md">Changelog</a> &middot; MIT license</p>
+
+  <footer>homerouter.io is a static page served by GitHub Pages from the <code>docs/</code> folder of the repository.</footer>
+</main>
+</body>
+</html>
