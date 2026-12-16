@@ -127,7 +127,8 @@ Every replaced file is backed up to `/var/backups/homerouter/<timestamp>/`.
 `.env.example` documents every variable and ships with RFC 5737 / RFC 3849
 documentation addresses as placeholders. Fill in the values from your ISP:
 
-- `WAN_IP4_PRIMARY` / `WAN_IP4_SECONDARY` / `WAN_IP4_TERTIARY`, `WAN_GW4`
+- `WAN_IP4_PRIMARY` / `WAN_IP4_SECONDARY` / `WAN_IP4_TERTIARY`, `WAN_GW4`;
+  `WAN_IP4_EXTRA` takes any further addresses of the block (space separated)
 - `WAN_IP6`, `WAN_GW6`
 - `LAN_NET6` — the routed prefix (typically a `/48`), `LAN_IP6` — the router
   address inside the `/64` announced to clients

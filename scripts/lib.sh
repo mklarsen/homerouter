@@ -141,6 +141,7 @@ load_env() {
     : "${WAN_IP4_PRIMARY:=}"
     : "${WAN_IP4_SECONDARY:=}"
     : "${WAN_IP4_TERTIARY:=}"
+    : "${WAN_IP4_EXTRA:=}"
     : "${WAN_IP4_PREFIXLEN:=24}"
     : "${WAN_GW4:=}"
 

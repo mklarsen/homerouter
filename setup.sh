@@ -106,6 +106,9 @@ done
 for recommended in WAN_IP6 WAN_GW6 LAN_IP6 LAN_NET6; do
     [[ -n ${!recommended} ]] || warn "$recommended is empty -- IPv6 will be incomplete"
 done
+for extra in $WAN_IP4_EXTRA; do
+    [[ $extra =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "WAN_IP4_EXTRA entry is not an IPv4 address: $extra"
+done
 ok "network settings loaded (WAN $WAN_IP4_PRIMARY, LAN $LAN_IP4/$LAN_PREFIXLEN4)"
 
 if [[ -z $WIFI_PASSPHRASE ]]; then
@@ -164,12 +167,17 @@ render_template "$CONF_DIR/systemd/10-homerouter-wan.link.template"  "$WAN_LINK_
 render_template "$CONF_DIR/systemd/11-homerouter-lan.link.template"  "$LAN_LINK_RENDERED"
 render_template "$CONF_DIR/systemd/12-homerouter-wifi.link.template" "$WIFI_LINK_RENDERED"
 
-# Expand the optional list of unused NICs into the netplan ethernets section.
+# Expand the optional list of unused NICs into the netplan ethernets section
+# and the extra WAN addresses into the WAN address list.
 {
     while IFS= read -r line; do
         if [[ $line == "#__UNUSED_IFS__" ]]; then
             for ifname in $UNUSED_IFS; do
                 printf '    %s:\n      dhcp4: false\n      dhcp6: false\n      accept-ra: false\n      optional: true\n' "$ifname"
+            done
+        elif [[ $line == "#__WAN_IP4_EXTRA__" ]]; then
+            for extra in $WAN_IP4_EXTRA; do
+                printf '        - %s/%s\n' "$extra" "$WAN_IP4_PREFIXLEN"
             done
         else
             printf '%s\n' "$line"
