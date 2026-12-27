@@ -28,6 +28,11 @@ ${SRV_CMT}define SRVNET4 = ${SRV_NET4}
 ${VPN_CMT}define WG      = "${VPN_IF}"
 ${VPN_CMT}define WGNET4  = ${VPN_NET4}
 
+${GW_CMT}# Optional group-aware tunnel gateway (GW_*), independent of the section above.
+${GW_CMT}define GW      = "${GW_IF}"
+${GW_CMT}define GWNET4  = ${GW_NET4}
+${GW_CMT}define GWADDR  = ${GW_WAN_IP}
+${GW_CMT}
 # ---------------------------------------------------------------- filtering
 table inet filter {
 
@@ -43,6 +48,11 @@ table inet filter {
         }
     }
 
+${GW_CMT}    # Tunnel peers by group. Filled from ${GW_PEERS_DIR}/*.nft (see the
+${GW_CMT}    # include at the end of this file) and at runtime with `nft add element`.
+${GW_CMT}    set gw_admin_peers { type ipv4_addr; }
+${GW_CMT}    set gw_user_peers  { type ipv4_addr; }
+${GW_CMT}
     chain input {
         type filter hook input priority filter; policy drop;
 
@@ -83,6 +93,18 @@ ${VPN_CMT}        iifname $WG udp dport 53 accept comment "wg DNS"
 ${VPN_CMT}        iifname $WG tcp dport 53 accept comment "wg DNS over TCP"
 ${VPN_CMT}        iifname $WG icmp type echo-request accept
 
+${GW_CMT}        # --- Group-aware tunnel gateway: the handshake is pinned to one WAN
+${GW_CMT}        # address (the kernel socket itself listens on all of them). Peers get
+${GW_CMT}        # DNS and ping; SSH to the router only for the admin group; the rest of
+${GW_CMT}        # the router stays closed.
+${GW_CMT}        iifname $WAN ip daddr $GWADDR udp dport ${GW_PORT} limit rate 30/second accept comment "tunnel handshake"
+${GW_CMT}        iifname $GW ip saddr != $GWNET4 counter drop comment "tunnel spoofed source"
+${GW_CMT}        iifname $GW udp dport 53 accept comment "tunnel DNS"
+${GW_CMT}        iifname $GW tcp dport 53 accept comment "tunnel DNS over TCP"
+${GW_CMT}        iifname $GW icmp type echo-request accept
+${GW_CMT}        iifname $GW ip saddr @gw_admin_peers tcp dport 22 accept comment "SSH: admin group only"
+${GW_CMT}        iifname $GW counter drop comment "tunnel: nothing else reaches the router"
+${GW_CMT}
         # --- DHCPv6 client replies from the ISP (kept for future use) ---
         iifname $WAN udp dport 546 udp sport 547 accept
 
@@ -131,6 +153,19 @@ ${SRV_LAN_CMT}        iifname $SRV oifname $LAN accept comment "servers -> LAN"
 ${VPN_CMT}        iifname $WG ip saddr != $WGNET4 counter drop comment "wg spoofed source"
 ${VPN_LAN_CMT}        iifname $WG oifname $LAN accept comment "vpn -> LAN"
 
+${GW_CMT}        # --- Group-aware tunnel gateway ---
+${GW_CMT}        # Split tunnel: nothing is forwarded to the WAN and there is no NAT.
+${GW_CMT}        # Admin peers reach the LAN and everything published on the router
+${GW_CMT}        # address; user peers only the listed TCP ports there. The final drop
+${GW_CMT}        # sits before the broad Docker accepts below, so peers cannot reach
+${GW_CMT}        # container networks, other segments or each other.
+${GW_CMT}        iifname $GW ip saddr != $GWNET4 counter drop comment "tunnel spoofed source"
+${GW_CMT}        oifname $GW ct state new counter drop comment "no new connections into the tunnel"
+${GW_CMT}        iifname $GW ip saddr @gw_admin_peers ct status dnat ct original ip daddr $LAN_IP4 accept comment "admin: services published on the router"
+${GW_USER_CMT}        iifname $GW ip saddr @gw_user_peers ct status dnat ct original ip daddr $LAN_IP4 ct original protocol tcp ct original proto-dst { ${GW_USER_TCP_PORTS} } accept comment "users: listed ports only"
+${GW_CMT}        iifname $GW ip saddr @gw_admin_peers oifname $LAN ip daddr $NET4 accept comment "admin: LAN"
+${GW_CMT}        iifname $GW counter drop comment "tunnel: default deny"
+${GW_CMT}
         # Traffic that matched a DNAT rule in table ip nat.
         ct status dnat accept comment "port forwards"
 
@@ -212,3 +247,8 @@ ${SRV_CMT}            comment "NAT for the server segment"
         # ip saddr $NET4 ip daddr 10.10.20.10 oifname $SRV snat to ${LAN_IP4}
     }
 }
+${GW_CMT}
+${GW_CMT}# ----------------------------------------------------- tunnel gateway peers
+${GW_CMT}# One `add element` file per group, written by the peer helper. An empty
+${GW_CMT}# directory is fine; a wildcard include without a match is not an error.
+${GW_CMT}include "${GW_PEERS_DIR}/*.nft"

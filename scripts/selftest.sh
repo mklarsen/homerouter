@@ -33,8 +33,8 @@ run_pass() {
 
     # Optional blocks share the mode switch, so both rendered variants are
     # validated without changing the host.
-    SRV_ENABLE_OVERRIDE="$mode" VPN_ENABLE_OVERRIDE="$mode" DOCKER_COMPAT_OVERRIDE="$mode" \
-        DOCKER_HOST_INPUT_ENABLE_OVERRIDE="$mode" \
+    SRV_ENABLE_OVERRIDE="$mode" VPN_ENABLE_OVERRIDE="$mode" GW_ENABLE_OVERRIDE="$mode" \
+        DOCKER_COMPAT_OVERRIDE="$mode" DOCKER_HOST_INPUT_ENABLE_OVERRIDE="$mode" \
         DOCKER_HOST_INPUT_TCP_PORT_OVERRIDE="5005" load_env "$ENV_SOURCE"
     docker_host_rule="iifname \"br-*\" ip saddr $DOCKER_HOST_INPUT_NET4 ip daddr $LAN_IP4 tcp dport $DOCKER_HOST_INPUT_TCP_PORT accept"
 
@@ -84,6 +84,39 @@ run_pass() {
             "dnsmasq --test --conf-file='$out/router.conf' 2>&1 | grep -q 'syntax check OK'"
     else
         warn "dnsmasq not installed -- skipping DHCP/DNS syntax check"
+    fi
+
+    if [[ $mode == "1" ]]; then
+        check "tunnel handshake pinned to the WAN address" grep -Fq \
+            "iifname \$WAN ip daddr \$GWADDR udp dport $GW_PORT limit rate 30/second accept" "$out/nftables.conf"
+        check "tunnel address defined" grep -Fq "define GWADDR  = $GW_WAN_IP" "$out/nftables.conf"
+        check "SSH to the router only for the admin group" grep -Fq \
+            "iifname \$GW ip saddr @gw_admin_peers tcp dport 22 accept" "$out/nftables.conf"
+        check "SSH to the router is allowed by exactly one rule (admin group)" \
+            test "$(grep -cE 'iifname [$]GW .*dport 22 ' "$out/nftables.conf")" = 1
+        check "user group limited to the configured TCP ports" grep -Fq \
+            "ct original protocol tcp ct original proto-dst { $GW_USER_TCP_PORTS } accept" "$out/nftables.conf"
+        check "tunnel peers are not forwarded to the WAN" bash -c \
+            "! grep -qE 'iifname [\$]GW oifname [\$]WAN' '$out/nftables.conf'"
+        check "tunnel traffic is dropped before the Docker accepts" bash -c \
+            "awk '/tunnel: default deny/{d=NR} /docker user networks/{if(!u)u=NR} END{exit !(d && u && d<u)}' '$out/nftables.conf'"
+        check "tunnel peers are not NATed" bash -c \
+            "! grep -E '[\$]GW|GWNET4' '$out/nftables.conf' | grep -qE 'snat|masquerade'"
+        check "peers are included from $GW_PEERS_DIR" grep -Fxq "include \"$GW_PEERS_DIR/*.nft\"" "$out/nftables.conf"
+        check "dnsmasq answers on the tunnel interface" grep -Fxq "interface=$GW_IF" "$out/router.conf"
+        check "dnsmasq serves no DHCP on the tunnel interface" grep -Fxq "no-dhcp-interface=$GW_IF" "$out/router.conf"
+    else
+        check "tunnel gateway leaves no trace by default" bash -c \
+            "! grep -qE 'GWNET4|GWADDR|gw_admin_peers|gw_user_peers|#gw-off#|interface=$GW_IF' '$out/nftables.conf' '$out/router.conf'"
+        # shellcheck disable=SC2016  # the ${...} tokens are matched literally
+        grep -vF -e '${GW_CMT}' -e '${GW_USER_CMT}' "$CONF_DIR/nftables/nftables.conf.template" \
+            > "$out/nftables.nogw.template"
+        # shellcheck disable=SC2016
+        grep -vF -e '${GW_CMT}' "$CONF_DIR/dnsmasq/router.conf.template" > "$out/router.nogw.template"
+        render_template "$out/nftables.nogw.template" "$out/nftables.nogw.conf"
+        render_template "$out/router.nogw.template"   "$out/router.nogw.conf"
+        check "disabled gateway renders byte-identical nftables.conf" cmp -s "$out/nftables.conf" "$out/nftables.nogw.conf"
+        check "disabled gateway renders byte-identical dnsmasq config" cmp -s "$out/router.conf" "$out/router.nogw.conf"
     fi
 
     if python3 -c 'import yaml' >/dev/null 2>&1; then

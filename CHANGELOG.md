@@ -15,6 +15,7 @@ as the release notes. Merges without a new version heading do not release.
 ### Added
 
 - Optional `WAN_IP4_EXTRA` (space-separated IPv4 addresses): further addresses of the ISP block, added to the WAN interface in netplan with `WAN_IP4_PREFIXLEN`. Entries are validated in `setup.sh` and checked by `scripts/verify.sh`. Empty by default, so existing setups render unchanged; no firewall or NAT rule uses these addresses.
+- Optional group-aware tunnel gateway (`GW_ENABLE`, off by default, independent of the `VPN_*` section with its own interface, subnet and port). The firewall accepts the tunnel handshake only on one WAN address (`GW_WAN_IP`, which may be the primary address or one of `WAN_IP4_EXTRA`), never forwards or NATs peers to the WAN, and sorts peers into the `gw_admin_peers` and `gw_user_peers` nftables sets (filled from `GW_PEERS_DIR/*.nft` and at runtime). Admin peers get SSH to the router, the LAN and every service published on the router address; user peers only the `GW_USER_TCP_PORTS` there; everything else from the tunnel is dropped before the Docker accepts. dnsmasq answers on the tunnel interface. With the gateway disabled, the rendered files are byte-identical to before; `selftest.sh` checks that.
 
 ### Security
 

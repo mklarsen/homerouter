@@ -94,6 +94,10 @@ install_packages() {
     ok "packages installed"
 }
 
+# Prefix of template lines that belong to a disabled optional section; see
+# load_env (GW_CMT) and render_template.
+GW_OFF="#gw-off# "
+
 # Every variable substituted into config/*.template.
 TEMPLATE_VARS=(
     WAN_IF LAN_IF WIFI_IF BRIDGE_IF
@@ -107,6 +111,7 @@ TEMPLATE_VARS=(
     SRV_IP4 SRV_NET4 SRV_PREFIXLEN4 SRV_NETMASK4 SRV_DHCP4_START SRV_DHCP4_END
     SRV_IP6 SRV_IP6_PREFIXLEN SRV_DOMAIN
     VPN_IF VPN_NET4 VPN_PORT VPN_CMT VPN_LAN_CMT
+    GW_IF GW_NET4 GW_PORT GW_WAN_IP GW_USER_TCP_PORTS GW_PEERS_DIR GW_CMT GW_USER_CMT
     DOCKER_CMT
     DOCKER_HOST_INPUT_CMT DOCKER_HOST_INPUT_NET4 DOCKER_HOST_INPUT_TCP_PORT
     DNS4_1 DNS4_2 DNS6_1
@@ -186,6 +191,18 @@ load_env() {
     : "${VPN_NET4:=10.10.30.0/24}"
     : "${VPN_PORT:=51820}"
     : "${VPN_TO_LAN:=0}"
+
+    # Group-aware tunnel gateway; independent of the VPN_* section above.
+    : "${GW_ENABLE:=0}"
+    if [[ -n ${GW_ENABLE_OVERRIDE:-} ]]; then
+        GW_ENABLE="$GW_ENABLE_OVERRIDE"
+    fi
+    : "${GW_IF:=gw0}"
+    : "${GW_NET4:=10.10.40.0/24}"
+    : "${GW_PORT:=4011}"
+    : "${GW_WAN_IP:=}"
+    : "${GW_USER_TCP_PORTS:=}"
+    : "${GW_PEERS_DIR:=/etc/homerouter/gw-peers.d}"
 
     : "${DOCKER_COMPAT:=0}"
     if [[ -n ${DOCKER_COMPAT_OVERRIDE:-} ]]; then
@@ -267,6 +284,21 @@ load_env() {
     else
         VPN_LAN_CMT="# "
     fi
+    # The gateway lines are deleted by render_template when it is disabled
+    # (GW_OFF), not commented out, so a disabled gateway leaves every rendered
+    # file byte-identical to a template without the section.
+    # shellcheck disable=SC2034
+    if [[ $GW_ENABLE == "1" ]]; then
+        GW_CMT=""
+    else
+        GW_CMT="$GW_OFF"
+    fi
+    # shellcheck disable=SC2034
+    if [[ $GW_ENABLE == "1" && -n $GW_USER_TCP_PORTS ]]; then
+        GW_USER_CMT=""
+    else
+        GW_USER_CMT="$GW_OFF"
+    fi
     # shellcheck disable=SC2034
     if [[ $DOCKER_COMPAT == "1" ]]; then
         DOCKER_CMT=""
@@ -280,7 +312,7 @@ load_env() {
         DOCKER_HOST_INPUT_CMT="# "
     fi
 
-    export SRV_ENABLE SRV_TO_LAN VPN_ENABLE VPN_TO_LAN DOCKER_COMPAT DOCKER_HOST_INPUT_ENABLE
+    export SRV_ENABLE SRV_TO_LAN VPN_ENABLE VPN_TO_LAN GW_ENABLE DOCKER_COMPAT DOCKER_HOST_INPUT_ENABLE
 
     export UNUSED_IFS WIFI_WPA3_ONLY ENV_LOADED
     export "${TEMPLATE_VARS[@]}"
@@ -295,8 +327,9 @@ render_template() {
     local v
     for v in "${TEMPLATE_VARS[@]}"; do list+="\${$v} "; done
     ( umask 077; envsubst "$list" < "$src" > "$dst" )
-    # Drop address entries whose variable was empty (e.g. "  - /24").
-    sed -i -E '/^[[:space:]]*-[[:space:]]*"?\/[0-9]+"?[[:space:]]*$/d' "$dst"
+    # Drop address entries whose variable was empty (e.g. "  - /24"), and the
+    # lines of optional sections that are switched off.
+    sed -i -E -e '/^[[:space:]]*-[[:space:]]*"?\/[0-9]+"?[[:space:]]*$/d' -e "/^${GW_OFF}/d" "$dst"
 }
 
 # install_managed <src> <dst> <mode>

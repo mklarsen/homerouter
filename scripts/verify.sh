@@ -58,6 +58,19 @@ if [[ $VPN_ENABLE == "1" ]]; then
         grep -q "udp dport $VPN_PORT" <<<"$(nft list chain inet filter input)"
 fi
 
+if [[ $GW_ENABLE == "1" ]]; then
+    log "Tunnel gateway"
+    check "$GW_IF present" ip link show "$GW_IF"
+    check "WAN accepts UDP $GW_PORT on $GW_WAN_IP only" \
+        grep -q "ip daddr $GW_WAN_IP udp dport $GW_PORT" <<<"$(nft list chain inet filter input)"
+    check "peer sets present" bash -c \
+        "nft list set inet filter gw_admin_peers && nft list set inet filter gw_user_peers"
+    check "SSH to the router only for the admin group" \
+        grep -q "iifname \"$GW_IF\" ip saddr @gw_admin_peers tcp dport 22 accept" <<<"$(nft list chain inet filter input)"
+    check "tunnel peers are not NATed" \
+        bash -c "! nft list table ip nat | grep -qF -e '$GW_IF' -e '${GW_NET4%/*}/'"
+fi
+
 log "Firewall"
 check "table inet filter present"     nft list table inet filter
 check "table ip nat present"          nft list table ip nat
