@@ -111,6 +111,36 @@ for extra in $WAN_IP4_EXTRA; do
 done
 ok "network settings loaded (WAN $WAN_IP4_PRIMARY, LAN $LAN_IP4/$LAN_PREFIXLEN4)"
 
+if [[ $GW_ENABLE == "1" ]]; then
+    # These values end up verbatim in the nftables ruleset, so keep them strict.
+    [[ $GW_IF =~ ^[A-Za-z0-9_-]{1,15}$ ]] || die "GW_IF is not a valid interface name"
+    [[ $GW_NET4 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || die "GW_NET4 must be an IPv4 CIDR"
+    [[ $GW_WAN_IP =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] \
+        || die "GW_ENABLE=1 needs GW_WAN_IP set to the WAN IPv4 address the tunnel listens on"
+    if ! [[ $GW_PORT =~ ^[0-9]{1,5}$ ]] || (( GW_PORT < 1 || GW_PORT > 65535 )); then
+        die "GW_PORT must be a UDP port between 1 and 65535"
+    fi
+    [[ -z $GW_USER_TCP_PORTS || $GW_USER_TCP_PORTS =~ ^[0-9]{1,5}(,[[:space:]]*[0-9]{1,5})*$ ]] \
+        || die "GW_USER_TCP_PORTS must be a comma separated list of TCP ports"
+    [[ $GW_PEERS_DIR =~ ^/[A-Za-z0-9._/-]+$ ]] || die "GW_PEERS_DIR must be a plain absolute path"
+    [[ $GW_IF != "$BRIDGE_IF" && $GW_NET4 != "$LAN_NET4" ]] || die "GW_IF/GW_NET4 clash with the LAN"
+    if [[ $SRV_ENABLE == "1" ]]; then
+        [[ $GW_IF != "$SRV_BRIDGE_IF" && $GW_NET4 != "$SRV_NET4" ]] \
+            || die "GW_IF/GW_NET4 clash with the server segment"
+    elif [[ $GW_NET4 == "$SRV_NET4" ]]; then
+        warn "GW_NET4 ($GW_NET4) is the server segment range (SRV_NET4); enabling that segment later would clash"
+    fi
+    if [[ $VPN_ENABLE == "1" ]]; then
+        [[ $GW_IF != "$VPN_IF" && $GW_NET4 != "$VPN_NET4" && $GW_PORT != "$VPN_PORT" ]] \
+            || die "GW_IF, GW_NET4 and GW_PORT must differ from VPN_IF, VPN_NET4 and VPN_PORT"
+    fi
+    case " $WAN_IP4_PRIMARY $WAN_IP4_SECONDARY $WAN_IP4_TERTIARY $WAN_IP4_EXTRA " in
+        *" $GW_WAN_IP "*) ;;
+        *) warn "GW_WAN_IP ($GW_WAN_IP) is not one of the WAN_IP4_* addresses" ;;
+    esac
+    ok "tunnel gateway enabled: $GW_IF $GW_NET4, udp/$GW_PORT on $GW_WAN_IP"
+fi
+
 if [[ -z $WIFI_PASSPHRASE ]]; then
     die "WIFI_PASSPHRASE is empty -- copy .env.example to .env and set it"
 fi

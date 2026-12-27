@@ -9,6 +9,8 @@
 # starts, and never exposes the resolver on the WAN.
 interface=${BRIDGE_IF}
 ${SRV_CMT}interface=${SRV_BRIDGE_IF}
+${GW_CMT}interface=${GW_IF}
+${GW_CMT}no-dhcp-interface=${GW_IF}
 bind-dynamic
 except-interface=${WAN_IF}
 no-dhcp-interface=${WAN_IF}
